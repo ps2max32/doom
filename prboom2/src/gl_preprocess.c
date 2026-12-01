@@ -847,6 +847,38 @@ static void gld_MarkSectorsForClamp(void)
         }
       }
     }
+#ifdef __PS2__
+    else
+    {
+      /* a repeating flat: its texture coordinates moved by whole repeats
+         to start near 0. They are the map's coordinates over 64, up to
+         hundreds of repeats, and the GS divides S and T by Q in fewer bits
+         than a float: so far from 0 a texel's place is off by most of a
+         texel, which draws the flat in streaks */
+      minu = minv = 65535;
+      for (loopnum = 0; loopnum < sectorloops[i].loopcount; loopnum++)
+      {
+        int vertexnum;
+        currentloop = &sectorloops[i].loops[loopnum];
+        for (vertexnum = currentloop->vertexindex; vertexnum < (currentloop->vertexindex+currentloop->vertexcount); vertexnum++)
+        {
+          if (flats_vbo[vertexnum].u < minu) minu = flats_vbo[vertexnum].u;
+          if (flats_vbo[vertexnum].v < minv) minv = flats_vbo[vertexnum].v;
+        }
+      }
+      minu = (float)floor(minu), minv = (float)floor(minv);
+      for (loopnum = 0; loopnum < sectorloops[i].loopcount; loopnum++)
+      {
+        int vertexnum;
+        currentloop = &sectorloops[i].loops[loopnum];
+        for (vertexnum = currentloop->vertexindex; vertexnum < (currentloop->vertexindex+currentloop->vertexcount); vertexnum++)
+        {
+          flats_vbo[vertexnum].u -= minu;
+          flats_vbo[vertexnum].v -= minv;
+        }
+      }
+    }
+#endif
   }
 }
 

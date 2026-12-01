@@ -24,15 +24,31 @@ libgl's counters (L3 + R3 too), `MODE=n` sets libgl's mode (1 NTSC, 2 PAL, 3 108
 
 ## Picture
 
-The default is the TV's mode with beam racing and 24-bit colour, a frame a field. The game's
-defaults are set in `ps2_defaults` (`ps2/ps2_video.c`), after the config is read:
+Options, General, Screen Resolution chooses the mode and Apply Screen Resolution sets it
+(`screen_resolution`, kept in the config; one chosen and not applied is set at the next start):
+`auto` (the default) is the system's, MXOS's `video.mode`; the others are the modes MXOS allows
+on this TV (`video.allowed`: `480p`, `720p`, `1080i`, ...), by name. Every mode is drawn as the
+system draws (libgl's `MXGL_SYSTEM`: the shell's beam racing and colour depth), a frame a
+field. The game's defaults are set in `ps2_defaults` (`ps2/ps2_video.c`), after the config is
+read:
 
-- 4:3 aspect and the status bar stretched to the screen: 640 x 448 and 640 x 512 fill a 4:3 TV.
+- The aspect of the picture (16:9 in the 720 and 1080 line modes and with the system's
+  `video.aspect` 16:9, else 4:3), the status bar stretched to the screen.
 - The sky is the sky dome: the standard one needs `glTexGen`, not in libgl.
 - Fog based lighting: the GS's fog gives distance as in Doom, at no cost.
 - No screen wipe: it copies the screen, which beam racing has not got.
 - The stencil is used for flooding gaps of missing textures only where libgl has one
   (`GL_STENCIL_BITS`): not with beam racing, where such gaps show as without a stencil.
+- The floors' and ceilings' texture coordinates (map units / 64) are moved by whole repeats
+  near 0, per sector (`gld_MarkSectorsForClamp`): the GS divides S and T by Q in fewer bits
+  than a float, and the large ones of a map far from its origin showed as streaks.
+
+## Controls
+
+Pad 0, as in Quake 1/2/3: the left stick moves and strafes, the right stick turns, the d-pad
+is the arrow keys; R1 and R2 fire, X uses (Enter in the menu), O uses (Backspace in the menu),
+square and triangle the next and previous weapon, L1 runs, START the menu, SELECT the map.
+The sticks are not used while the menu is open (`I_StickTiccmd`, `ps2/ps2_video.c`).
 
 ## Sound
 
@@ -42,6 +58,5 @@ Effects and music are mixed by the game at 22050 Hz, once a frame, into maxsdk's
 
 ## Not done
 
-- A video menu for the mode, beam racing and colour, as Quake and Duke have.
-- 1080i needs another aspect and status bar.
+- The status bar in the 720 and 1080 line modes is stretched to 16:9.
 - UMAPINFO (its parser is C++): some community WADs use it.

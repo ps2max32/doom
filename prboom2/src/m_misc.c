@@ -467,6 +467,9 @@ default_t defaults[] =
   {"videomode",{NULL, &default_videomode},{0,"8bit"},UL,UL,def_str,ss_none},
   /* 640x480 default resolution */
   {"screen_resolution",{NULL, &screen_resolution},{0,"640x480"},UL,UL,def_str,ss_none},
+#ifdef __PS2__
+  {"ps2_video_apply",{&ps2_video_apply},{0},0,1,def_bool,ss_none}, // the menu's Apply
+#endif
   {"use_fullscreen",{&use_fullscreen},{0},0,1, /* proff 21/05/2000 */
    def_bool,ss_none},
   {"exclusive_fullscreen",{&exclusive_fullscreen},{0},0,1, // [FG] mode-changing fullscreen

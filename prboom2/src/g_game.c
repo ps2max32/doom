@@ -557,6 +557,15 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     side += sidemove[speed];
   if (gamekeydown[key_strafeleft] || joybuttons[joybstrafeleft])
     side -= sidemove[speed];
+#ifdef __PS2__
+  {
+    /* the pad's analog sticks (ps2/ps2_video.c) */
+    extern void I_StickTiccmd(int *forward, int *side, int *turn, int speed);
+    int turn = 0;
+    I_StickTiccmd(&forward, &side, &turn, speed);
+    cmd->angleturn += turn;
+  }
+#endif
 
     // buttons
   cmd->chatchar = HU_dequeueChatChar();

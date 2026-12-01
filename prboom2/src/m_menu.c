@@ -309,6 +309,9 @@ void M_DrawCompat(void);  // killough 10/98
 void M_DrawGeneral(void); // killough 10/98
 void M_ChangeFullScreen(void);
 void M_ChangeVideoMode(void);
+#ifdef __PS2__
+void M_PS2ApplyVideo(void);
+#endif
 void M_ChangeUseGLSurface(void);
 void M_ChangeApplyPalette(void);
 
@@ -3268,11 +3271,19 @@ setup_menu_t gen_settings1[] = { // General Settings screen1
 
   {"Video",                          S_SKIP|S_TITLE,     m_null, G_X, G_Y+ 1*8},
   {"Video mode",                     S_CHOICE,           m_null, G_X, G_Y+ 2*8, {"videomode"}, 0, 0, M_ChangeVideoMode, videomodes},
+#ifdef __PS2__
+  // the PS2: the mode is chosen here and set by the line below
+  {"Screen Resolution",              S_CHOICE,           m_null, G_X, G_Y+ 3*8, {"screen_resolution"}, 0, 0, NULL, screen_resolutions_list},
+#else
   {"Screen Resolution",              S_CHOICE,           m_null, G_X, G_Y+ 3*8, {"screen_resolution"}, 0, 0, M_ChangeVideoMode, screen_resolutions_list},
+#endif
   {"Aspect Ratio",                   S_CHOICE,           m_null, G_X, G_Y+ 4*8, {"render_aspect"}, 0, 0, M_ChangeAspectRatio, render_aspects_list},
   {"Fullscreen Video mode",          S_YESNO,            m_null, G_X, G_Y+ 5*8, {"use_fullscreen"}, 0, 0, M_ChangeFullScreen},
   {"Status Bar and Menu Appearance", S_CHOICE,           m_null, G_X, G_Y+ 6*8, {"render_stretch_hud"}, 0, 0, M_ChangeStretch, render_stretch_list},
   {"Vertical Sync",                  S_YESNO,            m_null, G_X, G_Y+ 7*8, {"render_vsync"}, 0, 0, M_ChangeVideoMode},
+#ifdef __PS2__
+  {"Apply Screen Resolution",        S_YESNO,            m_null, G_X, G_Y+ 8*8, {"ps2_video_apply"}, 0, 0, M_PS2ApplyVideo},
+#endif
   
   {"Enable Translucency",            S_YESNO,            m_null, G_X, G_Y+ 9*8, {"translucency"}, 0, 0, M_Trans},
   {"Translucency filter percentage", S_NUM,              m_null, G_X, G_Y+10*8, {"tran_filter_pct"}, 0, 0, M_Trans},
@@ -3522,6 +3533,19 @@ void M_ChangeVideoMode(void)
 {
   V_ChangeScreenResolution();
 }
+
+#ifdef __PS2__
+// the PS2: "Apply Screen Resolution" set to yes sets the mode chosen, and
+// goes back to no
+extern int ps2_video_apply;
+void M_PS2ApplyVideo(void)
+{
+  if (!ps2_video_apply)
+    return;
+  ps2_video_apply = 0;
+  V_ChangeScreenResolution();
+}
+#endif
 
 void M_ChangeUseGLSurface(void)
 {

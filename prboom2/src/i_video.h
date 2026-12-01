@@ -59,6 +59,9 @@ extern SDL_Renderer *sdl_renderer;
 
 extern const char *screen_resolutions_list[];
 extern const char *screen_resolution;
+#ifdef __PS2__
+extern int ps2_video_apply; /* the menu's Apply Screen Resolution (ps2/ps2_video.c) */
+#endif
 
 extern const char *sdl_video_window_pos;
 

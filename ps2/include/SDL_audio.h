@@ -14,7 +14,7 @@ typedef struct SDL_AudioSpec {
   void *userdata;
 } SDL_AudioSpec;
 #define SDL_InitSubSystem(f) 0
-#define SDL_GetError() "audsrv"
+#define SDL_GetError() "mxsnd"
 #define SDL_LockAudio() ((void)0)
 #define SDL_UnlockAudio() ((void)0)
 int SDL_OpenAudio(SDL_AudioSpec *want, SDL_AudioSpec *got);

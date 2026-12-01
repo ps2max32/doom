@@ -3,6 +3,7 @@
    on libgl; the picture the TV's mode. */
 
 #include "config.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,7 @@
 #include <mxgl.h>
 
 #include "doomstat.h"
+#include "g_game.h"
 #include "doomdef.h"
 #include "doomtype.h"
 #include "v_video.h"
@@ -53,8 +55,12 @@ int use_fullscreen = 1, desired_fullscreen = 1, exclusive_fullscreen, render_vsy
 int render_screen_multiply = 1, integer_scaling, vanilla_keymap;
 int renderW, renderH, process_affinity_mask, process_priority;
 dboolean window_focused = true;
-const char *screen_resolutions_list[2] = {"640x448", NULL};
-const char *screen_resolution = "640x448";
+/* General, Screen Resolution: "auto" (the system's mode, MXOS's video.mode)
+   and the modes MXOS allows on this TV by name (libgl's mxgl_modes); the
+   config keeps the name */
+const char *screen_resolutions_list[18] = {"auto", NULL};
+const char *screen_resolution = "auto";
+int ps2_video_apply; /* General, Apply Screen Resolution (m_menu.c) */
 const char *sdl_video_window_pos = "center";
 
 /* ---- the clock: the EE's counter, wrapped into 64 bits ------------------- */
@@ -76,23 +82,38 @@ void SDL_Delay(Uint32 ms) {
 
 /* ---- the screen ---------------------------------------------------------- */
 
-static int field_rate = 60;
+static int field_rate = 60, mode_cur = -1;
 
-static void start_mode(void) {
-  int mode = MXGL_SD | MXGL_BEAM | MXGL_RGB24;
+/* the mode of screen_resolution, drawn as the system draws (libgl's
+   MXGL_SYSTEM: the shell's beam racing and colour depth); 1 if it changed */
+static int start_mode(void) {
+  int mode = mxgl_mode_by_label(screen_resolution) | MXGL_SYSTEM;
 #if PS2_MODE >= 0
   mode = PS2_MODE;
 #endif
+  if (mode == mode_cur)
+    return 0;
+  mode_cur = mode;
   if (mxgl_set_mode(mode) < 0)
     mx_printf("ps2: beam racing: not enough memory\n");
   mx_frame_vsync(1); /* a frame a field */
   field_rate = mxgl_hz();
+  return 1;
+}
+
+static void modes_list(void) {
+  static int list[16];
+  int n = mxgl_modes(list, 16);
+  for (int i = 0; i < n; i++)
+    screen_resolutions_list[i + 1] = mxgl_mode_label(list[i]);
+  screen_resolutions_list[n + 1] = NULL;
 }
 
 void I_PreInitGraphics(void) {
   mxgl_init();
   mxgl_show_stats = PS2_STATS;
   mxgl_texture_quality(MXGL_TEX_AUTO);
+  modes_list();
   start_mode();
 }
 void I_InitScreenResolution(void) {
@@ -122,7 +143,14 @@ void I_InitScreenResolution(void) {
 }
 void I_UpdateRenderSize(void) { renderW = SCREENWIDTH, renderH = SCREENHEIGHT; }
 video_mode_t I_GetModeFromString(const char *s) { return VID_MODEGL; }
+extern int render_aspect;
 void I_UpdateVideoMode(void) {
+  /* the menu's Screen Resolution: the mode again, the screens at its size */
+  if (start_mode())
+    I_InitScreenResolution();
+  /* the picture's shape: 16:9 in the 720 and 1080 line modes and with the
+     system's video.aspect 16:9, else 4:3 (PrBoom's render_aspect 1, 3) */
+  render_aspect = mxgl_wide() ? 1 : 3;
   I_UpdateRenderSize();
   R_ExecuteSetViewSize();
   V_SetPalette(0);
@@ -198,7 +226,10 @@ extern int snd_samplerate, use_experimental_music;
 extern const char *snd_midiplayer;
 
 void ps2_defaults(void) {
-  render_aspect = 3; /* the TV's 640 x 448 or 640 x 512 fill a 4:3 screen */
+  render_aspect = mxgl_wide() ? 1 : 3; /* the picture's shape (I_UpdateVideoMode) */
+  /* an older config's "640x480": auto */
+  if (mxgl_mode_by_label(screen_resolution) == MXGL_SD)
+    screen_resolution = "auto";
   render_stretch_hud_default = render_stretch_hud = patch_stretch_full;
   gl_skymode = skytype_skydome;   /* the standard sky is glTexGen, not in libgl */
   render_wipescreen = 0;          /* a copy of the screen: not with beam racing */
@@ -216,15 +247,24 @@ int joyleft, joyright, joyup, joydown;
 void I_InitJoystick(void) {}
 void I_PollJoystick(void) {}
 
+/* The pad as in Quake 1, 2 and 3: the d-pad the arrows, the left stick
+   moves (forward and to the side, as far as it is pushed), the right stick
+   turns, R1 and R2 fire, X uses (Enter in the menus), O uses (back in the
+   menus), square and triangle the next and the previous weapon, L1 the other
+   speed (walk, with autorun), START the menu, SELECT the map. The keys are
+   the game's bindings, so a changed binding keeps the pad's button. */
+enum { PK_KEY, PK_FIRE, PK_USE, PK_NEXT, PK_PREV, PK_SPEED };
 static const struct {
   u32 bit;
-  int key;
+  int what, key, menu_key; /* menu_key: in the menus, if not 0 */
 } pad_keys[] = {
-    {MX_PAD_UP, KEYD_UPARROW},    {MX_PAD_DOWN, KEYD_DOWNARROW}, {MX_PAD_LEFT, KEYD_LEFTARROW},
-    {MX_PAD_RIGHT, KEYD_RIGHTARROW}, {MX_PAD_R1, KEYD_RCTRL},    {MX_PAD_L1, ' '},
-    {MX_PAD_CROSS, KEYD_ENTER},   {MX_PAD_CIRCLE, KEYD_BACKSPACE}, {MX_PAD_SQUARE, KEYD_RSHIFT},
-    {MX_PAD_START, KEYD_ESCAPE},  {MX_PAD_SELECT, KEYD_TAB},     {MX_PAD_R2, KEYD_MWHEELUP},
-    {MX_PAD_L2, KEYD_MWHEELDOWN},
+    {MX_PAD_UP, PK_KEY, KEYD_UPARROW, 0},       {MX_PAD_DOWN, PK_KEY, KEYD_DOWNARROW, 0},
+    {MX_PAD_LEFT, PK_KEY, KEYD_LEFTARROW, 0},   {MX_PAD_RIGHT, PK_KEY, KEYD_RIGHTARROW, 0},
+    {MX_PAD_R1, PK_FIRE, 0, 0},                 {MX_PAD_R2, PK_FIRE, 0, 0},
+    {MX_PAD_CROSS, PK_USE, 0, KEYD_ENTER},      {MX_PAD_CIRCLE, PK_USE, 0, KEYD_BACKSPACE},
+    {MX_PAD_SQUARE, PK_NEXT, 0, 0},             {MX_PAD_TRIANGLE, PK_PREV, 0, 0},
+    {MX_PAD_L1, PK_SPEED, 0, 0},                {MX_PAD_START, PK_KEY, KEYD_ESCAPE, 0},
+    {MX_PAD_SELECT, PK_KEY, KEYD_TAB, 0},
 };
 
 static void key(int k, int down) {
@@ -234,56 +274,99 @@ static void key(int k, int down) {
   D_PostEvent(&e);
 }
 
+static int pad_key(unsigned i) {
+  if (pad_keys[i].menu_key && menuactive)
+    return pad_keys[i].menu_key;
+  switch (pad_keys[i].what) {
+  case PK_FIRE: return key_fire;
+  case PK_USE: return key_use;
+  case PK_NEXT: return key_nextweapon;
+  case PK_PREV: return key_prevweapon;
+  case PK_SPEED: return key_speed;
+  }
+  return pad_keys[i].key;
+}
+
 /* the keys held by the test script */
-static u32 script_buttons(int *turn) {
+static u32 script_buttons(float *turn) {
   *turn = 0;
 #if PS2_PLAY == 2
   return frames > 300 && frames % 60 < 8 ? MX_PAD_CROSS : 0;
 #elif PS2_PLAY
   int s = frames / 60;
-  *turn = (s % 3 == 2) ? ((s / 3) & 1 ? 30 : -30) : 0;
+  *turn = (s % 3 == 2) ? ((s / 3) & 1 ? 0.5f : -0.5f) : 0;
   return MX_PAD_UP | (s % 4 == 3 ? MX_PAD_R1 : 0) | (s % 5 == 4 ? MX_PAD_L1 : 0);
 #else
   return 0;
 #endif
 }
 
+/* the sticks: right x, y, left x, y, -1 .. 1, shaped */
+static float stick[4];
+
+/* A stick's two axes as a PS4 or PS5 game (and Quake here) takes them: a
+   round dead zone dz (0.22 of the reach: drift, also diagonal), the rest
+   stretched to 0 .. 1 and raised to the power curve (1: linear; 2: finer
+   aim near the middle, full speed at the edge), the direction kept */
+static void stick_shape(float *x, float *y, float dz, float curve) {
+  float m = sqrtf(*x * *x + *y * *y);
+  if (m <= dz || m <= 0) {
+    *x = *y = 0;
+    return;
+  }
+  float s = (m - dz) / (1 - dz);
+  if (s > 1)
+    s = 1;
+  s = powf(s, curve);
+  *x *= s / m;
+  *y *= s / m;
+}
+
+/* maxsdk puts a stick's resting middle at 128 (mx_pad_sticks) */
+static float stick_raw(u8 v) {
+  float f = ((int)v - 128) / 127.0f;
+  return f < -1 ? -1 : f > 1 ? 1 : f;
+}
+
 void I_StartTic(void) {
   static u32 last;
-  static int stick_y, stick_x;
-  int turn;
-  u32 held = mx_pad_buttons(0) | script_buttons(&turn);
-  for (unsigned i = 0; i < sizeof pad_keys / sizeof pad_keys[0]; i++)
-    if ((held ^ last) & pad_keys[i].bit)
-      key(pad_keys[i].key, (held & pad_keys[i].bit) != 0);
+  static int down_key[sizeof pad_keys / sizeof pad_keys[0]];
+  float script_turn;
+  u32 held = mx_pad_buttons(0) | script_buttons(&script_turn);
+  for (unsigned i = 0; i < sizeof pad_keys / sizeof pad_keys[0]; i++) {
+    if (!((held ^ last) & pad_keys[i].bit))
+      continue;
+    /* the key that went down goes up, also when the menu came or went */
+    if (held & pad_keys[i].bit)
+      key(down_key[i] = pad_key(i), 1);
+    else
+      key(down_key[i], 0);
+  }
   last = held;
   u8 st[4];
   if (mx_pad_sticks(0, st)) {
-    int rx = st[0] - 128, lx = st[2] - 128, ly = st[3] - 128;
-    if (rx > 24 || rx < -24)
-      turn += rx / 3;
-    int y = ly < -48 ? -1 : ly > 48 ? 1 : 0, x = lx < -48 ? -1 : lx > 48 ? 1 : 0;
-    if (y != stick_y) {
-      if (stick_y)
-        key(stick_y < 0 ? KEYD_UPARROW : KEYD_DOWNARROW, 0);
-      if (y)
-        key(y < 0 ? KEYD_UPARROW : KEYD_DOWNARROW, 1);
-      stick_y = y;
-    }
-    if (x != stick_x) {
-      if (stick_x)
-        key(stick_x < 0 ? 'a' : 'd', 0);
-      if (x)
-        key(x < 0 ? 'a' : 'd', 1);
-      stick_x = x;
-    }
-  }
-  if (turn) {
-    event_t e = {0};
-    e.type = ev_mouse;
-    e.data2 = turn * 8;
-    D_PostEvent(&e);
-  }
+    for (int k = 0; k < 4; k++)
+      stick[k] = stick_raw(st[k]);
+    stick_shape(&stick[0], &stick[1], 0.22f, 2); /* turn */
+    stick_shape(&stick[2], &stick[3], 0.22f, 1); /* move */
+  } else
+    memset(stick, 0, sizeof stick);
+  if (script_turn)
+    stick[0] = script_turn;
+}
+
+/* the sticks' part of a tic's command (G_BuildTiccmd): the move as far as
+   the left stick is pushed, at one speed on both axes (the game's forward
+   speed, so the move goes where the stick points), and the turn, at full
+   reach the game's fast turn of the keys (1280 a tic, about 250 degrees a
+   second) */
+void I_StickTiccmd(int *forward, int *side, int *turn, int speed) {
+  if (menuactive)
+    return;
+  extern fixed_t forwardmove[2];
+  *forward -= (int)(stick[3] * forwardmove[speed]);
+  *side += (int)(stick[2] * forwardmove[speed]);
+  *turn -= (int)(stick[0] * 1280);
 }
 
 /* ---- main ----------------------------------------------------------------- */
