@@ -6,7 +6,7 @@ has the platform layer in place of `prboom2/src/SDL/`, except the game's own mix
 (`SDL/i_sound.c`), which runs on a small SDL audio shim.
 
 ```
-make [FRAMES=n] [ARGS="-warp 1 -skill 3"]   $(OUT)/doom.elf and prboom-plus.wad (build/apps/doom)
+make [FRAMES=n] [ARGS="-warp 1 -skill 3"]   $(OUT)/doom.elf and prboom-plus.wad (build/games/doom)
 ```
 
 The game reads its data from `/doom` on the host: put `prboom-plus.wad` and your own IWAD there

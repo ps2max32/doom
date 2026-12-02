@@ -10,7 +10,7 @@ PS2MAX   ?= $(abspath $(HERE)/../..)
 MAXSDK   ?= $(PS2MAX)/libs/maxsdk
 MAXSDK_OUT ?= $(PS2MAX)/build/libs/maxsdk
 MXGL     ?= $(PS2MAX)/libs/libgl
-LIBOUT   := $(PS2MAX)/build/apps/doom
+LIBOUT   := $(PS2MAX)/build/games/doom
 OUT      ?= $(LIBOUT)
 # an MXOS program: in VM (ld/maxsdk-vm.ld), started by the kernel (apps/mxos)
 all: $(OUT)/doom.elf $(OUT)/prboom-plus.wad
